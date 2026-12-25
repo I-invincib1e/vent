@@ -29,15 +29,22 @@ Both are plain `bun test` under the hood (see each package's `package.json`) —
 | E.164 validation | `src/api/voice/validation.test.ts` | Valid/invalid phone number formats |
 | **Integration resilience** | `src/api/voice/integrations/resilient-fetch.test.ts` | Timeout detection, retry-then-succeed, retry-then-fail, circuit breaker opening/cooldown, per-integration isolation, failure-count reset on success |
 | GoHighLevel / Salesforce / HubSpot / Google Calendar | `src/api/voice/integrations/*.test.ts` | Not-configured fallback (missing env vars), successful sync/booking, graceful degradation when the third-party API errors or is unreachable |
+| **Turn-taking** (ADR-030) | `src/api/voice/turn-control.test.ts` | Backchannel filter, played-fraction truncation, Twilio `mark` playback tracking (incl. post-`clear` echo and lost marks), utterance assembly across `is_final` segments, latency percentiles |
+| **Call state machine** (ADR-030) | `tests/stream.scenarios.test.ts` | `stream.ts` driven by scripted fakes: marks sent per chunk, no interrupt on "mm-hm", interrupt while audio is still queued after TTS finished, history and transcript hold only the heard part, turn isolation, user-message merging |
+| Deepgram STT / TTS | `src/api/voice/deepgram.test.ts`, `src/api/voice/tts/deepgram.test.ts`, `src/api/voice/tts/sentence-chunker.test.ts` | Endpointing setting and clamp, Aura protocol against a fake socket (Speak/Flush per sentence, `Flushed` completion, error/close handling), sentence splitting |
+| Setup checks | `src/api/voice/config-problems.test.ts`, `src/api/voice/doctor-checks.test.ts` | Per-provider env requirements, URL/phone validation, live-probe result mapping with a fake `fetch` |
 | Compliance package | `packages/openvent-compliance/src/*.test.ts` | Calling-window resolution, DNC add/check, consent disclosure toggle, HIPAA boot guardrail, GDPR retention purge + erasure, national-DNC adapter shape |
 
-64 tests total across both packages as of this writing (see `CHANGELOG.md` for the running count as it
-grows).
+`bun run test` in `packages/web` runs two `bun test` processes: `src/api/` (unit tests next to the code) and
+`tests/` (scenario tests that stub whole modules). They are separate on purpose: bun's `mock.module` is
+process-wide, so stubbing `stream.ts`'s collaborators inside the main run would leak into other test files.
+Put any new test that uses `mock.module` in `tests/`.
 
 ## What's deliberately not covered by automated tests
 
-- **The live call pipeline itself** (`stream.ts`'s WebSocket state machine, actual Twilio Media Stream
-  handling, Deepgram/TTS connections) — this needs a real phone call to exercise meaningfully; it's
+- **The live call pipeline against real services.** `stream.ts`'s state machine is now covered with
+  scripted fakes (see above), but real Twilio Media Stream timing, real Deepgram/TTS sockets, and the
+  `TTS_PROVIDER=deepgram` protocol still need a real phone call to exercise meaningfully; it's
   verified via manual curl-based regression checks (see `DECISIONS.md`'s hardening-round ADRs for the
   specific checks run each time) rather than unit tests. A proper integration-test harness for this is
   open territory — see `ROADMAP.md`.

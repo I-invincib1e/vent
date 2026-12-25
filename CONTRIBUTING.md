@@ -59,7 +59,7 @@ Two things that trip people up:
   existing style (`bun:test`, no mocking framework, test the actual function directly). Run the full suite
   before opening a PR:
   ```bash
-  cd packages/web && bun test src/api/voice/
+  cd packages/web && bun run test      # src/api/ plus tests/ (scenario tests that stub modules)
   cd packages/openvent-compliance && bun test
   ```
 - **Typecheck and build before you push:**
