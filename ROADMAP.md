@@ -100,6 +100,31 @@ Telephony provider abstraction (making the pipeline not Twilio-specific) was con
 round and deliberately deferred — see ADR-021 for the concrete coupling points found and why it's its own
 future round rather than a side effect of this one.
 
+## Voice AI readiness ✅ shipped (unverified live) / 🔜 next
+
+Shipped on branch `voice-ai-readiness` (ADR-030; research in `docs/research/voice-ai-transformation.md`):
+
+- [x] Playback-aware barge-in (Twilio `mark`), backchannel filter, full-utterance assembly, history and
+      transcript reconciled to what was heard, per-turn state
+- [x] Reply-latency metric (`call.latency` webhook, per-turn log) and `STT_ENDPOINTING_MS`
+- [x] `TTS_PROVIDER=deepgram` (third TTS provider; one fewer vendor account)
+- [x] `bun run doctor [--live]`
+
+Next, in order of leverage per effort:
+
+- [ ] **Verify on a real call**: place calls with `TTS_PROVIDER=deepgram`, run `bun run doctor --live`, read the
+      `reply latency` numbers. Nothing below should start before there is a baseline.
+- [ ] **Generic OpenAI-compatible LLM provider** (`LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL`,
+      `LLM_API_KEY`, `LLM_MODEL`): unlocks Cerebras, Fireworks, Together, and local Ollama/vLLM. Needs
+      `@ai-sdk/openai-compatible` added to the lockfile.
+- [ ] **STT provider registry**: extract `connectDeepgram`'s shape into a type; add a second implementation.
+- [ ] **Semantic turn detection**: try a turn-detecting STT or a Smart Turn-style model behind the same
+      interface; compare reply latency and cut-off rate.
+- [ ] **Preemptive generation**: start the LLM on a likely-final transcript, cancel on new speech.
+- [ ] **Local mock mode** (already listed under "Open for contribution"): browser or local-audio loop with no
+      Twilio, the largest remaining setup barrier.
+- [ ] Optional speech-to-speech mode per number, only after the cascade has a latency baseline.
+
 ## Not started — researching first
 
 - [x] ~~Community feedback round~~ — done, four rounds so far, still ongoing (see `docs/strategy-2026-07.md`)

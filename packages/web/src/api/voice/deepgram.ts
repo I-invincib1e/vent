@@ -28,6 +28,39 @@ const RECONNECT_BASE_DELAY_MS = 500;
 // reconnect window without buffering unbounded memory if Deepgram is down.
 const MAX_BUFFERED_BYTES = 16_000;
 
+const DEFAULT_ENDPOINTING_MS = 300;
+
+/**
+ * How long a pause Deepgram waits for before declaring the caller's turn over (`speech_final`).
+ * Configurable with STT_ENDPOINTING_MS (ADR-030): lower is snappier but cuts people off mid-thought,
+ * higher is more patient but adds the same number of milliseconds to every reply. Clamped to 50-2000.
+ */
+export function resolveEndpointingMs(raw: string | undefined = process.env.STT_ENDPOINTING_MS): number {
+  if (raw === undefined || raw.trim() === "") return DEFAULT_ENDPOINTING_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    console.warn(`[deepgram] STT_ENDPOINTING_MS="${raw}" is not a number — using ${DEFAULT_ENDPOINTING_MS}`);
+    return DEFAULT_ENDPOINTING_MS;
+  }
+  return Math.min(2000, Math.max(50, Math.round(n)));
+}
+
+export function buildDeepgramParams(endpointingMs: number = resolveEndpointingMs()): URLSearchParams {
+  return new URLSearchParams({
+    model: "nova-3",
+    encoding: "mulaw",
+    sample_rate: "8000",
+    channels: "1",
+    punctuate: "true",
+    smart_format: "true",
+    interim_results: "true",
+    endpointing: String(endpointingMs),
+    // Fallback end-of-turn signal (Deepgram's minimum is 1000 ms); see UtteranceAssembler.
+    utterance_end_ms: "1000",
+    vad_events: "true",
+  });
+}
+
 export function connectDeepgram(
   onTranscript: DeepgramTranscriptHandler,
   onFatalError?: (err: unknown) => void,
@@ -67,17 +100,7 @@ export function connectDeepgram(
     bufferedBytes = 0;
   }
 
-  const params = new URLSearchParams({
-    model: "nova-3",
-    encoding: "mulaw",
-    sample_rate: "8000",
-    channels: "1",
-    punctuate: "true",
-    smart_format: "true",
-    interim_results: "true",
-    endpointing: "300",
-    vad_events: "true",
-  });
+  const params = buildDeepgramParams();
 
   function open() {
     ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params.toString()}`, [
@@ -105,10 +128,17 @@ export function connectDeepgram(
     ws.addEventListener("message", (event) => {
       try {
         const msg = JSON.parse(event.data as string);
+        if (msg.type === "UtteranceEnd") {
+          // Fallback end-of-turn signal (utterance_end_ms): lets the caller flush any finalized text
+          // that never got a speech_final. Surfaced as an empty speech-final result.
+          onTranscript({ text: "", isFinal: true, speechFinal: true });
+          return;
+        }
         if (msg.type !== "Results") return;
         const alt = msg.channel?.alternatives?.[0];
         const text: string = alt?.transcript ?? "";
-        if (!text) return;
+        // An empty result is only interesting when it closes the turn (speech_final).
+        if (!text && !msg.speech_final) return;
         onTranscript({
           text,
           isFinal: Boolean(msg.is_final),

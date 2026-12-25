@@ -7,9 +7,10 @@
  * Falls back to global env defaults when a number has no entry or a field
  * is omitted.
  */
+import type { TtsProvider } from "./tts/types";
 export type NumberConfig = {
   persona?: string;
-  ttsProvider?: "elevenlabs" | "cartesia";
+  ttsProvider?: TtsProvider;
   llmProvider?: "gateway" | "groq";
   maxDurationSeconds?: number;
   webhookUrl?: string;

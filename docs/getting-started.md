@@ -17,6 +17,26 @@ bun run dev
 bun run start
 ```
 
+## Check your setup
+
+```bash
+bun run doctor            # validates .env for the providers you selected, says exactly what is missing
+bun run doctor --live     # also tests each key against its service and that Twilio can reach PUBLIC_APP_URL
+```
+
+`doctor` exits with status 1 when something blocks calls, so it also works in a deploy script. The boot log
+prints the same problems; `doctor` is the version you can run before starting the server.
+
+## Shortest path to a first call
+
+Three accounts instead of five:
+
+1. **Twilio**: a phone number, plus `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`.
+2. **Deepgram**: one `DEEPGRAM_API_KEY` covers speech-to-text and, with `TTS_PROVIDER=deepgram`, the voice.
+3. **An LLM key**: `LLM_PROVIDER=groq` with `GROQ_API_KEY` (fast first token), or the AI Gateway pair.
+
+Plus a Turso `DATABASE_URL` and a public HTTPS `PUBLIC_APP_URL` (a tunnel is fine). Then `bun run doctor --live`.
+
 ## Environment variables
 
 **Core (required):**
@@ -33,7 +53,8 @@ DATABASE_URL=                # Turso/libSQL connection string
 
 **TTS provider (pick one, default is Cartesia):**
 ```
-TTS_PROVIDER=cartesia        # or "elevenlabs"
+TTS_PROVIDER=cartesia        # or "elevenlabs" or "deepgram"
+DEEPGRAM_TTS_MODEL=aura-2-thalia-en   # only for TTS_PROVIDER=deepgram; reuses DEEPGRAM_API_KEY
 CARTESIA_API_KEY=
 CARTESIA_VOICE_ID=
 ELEVENLABS_API_KEY=
@@ -48,6 +69,14 @@ LLM_PROVIDER=gateway         # or "groq"
 GROQ_API_KEY=
 GROQ_MODEL=llama-3.3-70b-versatile
 ```
+
+**Conversation tuning (optional):**
+```
+STT_ENDPOINTING_MS=300                # silence before the caller's turn counts as over (50-2000). Lower = faster replies, more cut-offs
+BARGE_IN_IGNORE_BACKCHANNEL=true      # "mm-hm"/"yeah" over the agent does not interrupt it. Set false for "any speech interrupts"
+```
+Note: `TTS_PROVIDER=deepgram` is new and has been tested against a fake socket only. Place one real call before
+depending on it (see `DECISIONS.md` ADR-030).
 
 **Optional:**
 ```

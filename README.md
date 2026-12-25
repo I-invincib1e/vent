@@ -31,7 +31,8 @@ forever. See [`DECISIONS.md`](./DECISIONS.md) ADR-015 for what that means and wh
 
 - **Inbound & outbound calls** — someone calls your Twilio number, or you trigger the agent to call them
 - **Real-time STT/TTS** — audio streams both ways with sub-second turn-taking
-- **Barge-in** — the caller can interrupt the agent mid-sentence; the agent stops instantly
+- **Barge-in** — the caller can interrupt the agent mid-sentence; the agent stops instantly. It follows what
+  Twilio has actually played, ignores "mm-hm"-style listening noises, and remembers only what the caller heard
 - **Structured state, not just a transcript** — the agent captures durable facts (email, order ID, name)
   as ground truth it reads back every turn, instead of re-deriving them from scrollback — see
   [`docs/state-engine.md`](./docs/state-engine.md)
@@ -43,7 +44,7 @@ forever. See [`DECISIONS.md`](./DECISIONS.md) ADR-015 for what that means and wh
 - **Operator dashboard** — calls, transcripts, captured state, and DNC management at `/dashboard` — see
   [`docs/dashboard.md`](./docs/dashboard.md)
 - **Webhooks** — call lifecycle events push to n8n, Zapier, Make, or any URL you configure
-- **Swappable providers** — LLM (AI Gateway or Groq) and TTS (ElevenLabs or Cartesia) behind a provider
+- **Swappable providers** — LLM (AI Gateway or Groq) and TTS (Cartesia, ElevenLabs, or Deepgram) behind a provider
   abstraction — swap with an env var, no code changes
 - **Compliance, automatically** — TCPA calling-window + Do-Not-Call enforcement on every outbound call,
   spoken recording/AI disclosure by default, HIPAA boot-time guardrail, GDPR retention purge + erasure —
@@ -66,6 +67,8 @@ forever. See [`DECISIONS.md`](./DECISIONS.md) ADR-015 for what that means and wh
 | [`docs/state-engine.md`](./docs/state-engine.md) | Structured call state, why it exists |
 | [`docs/dashboard.md`](./docs/dashboard.md) | The operator dashboard |
 | [`docs/testing.md`](./docs/testing.md) | What's tested, how to run tests, how to write new ones, CI |
+| [`docs/research/voice-ai-transformation.md`](./docs/research/voice-ai-transformation.md) | Voice AI industry research, why OpenVent exists, what's good, the bottlenecks |
+| [`docs/journey-log.md`](./docs/journey-log.md) | Dated log of how the voice-AI-readiness work was done, including what failed |
 | [`ROADMAP.md`](./ROADMAP.md) | What's shipped, in progress, and next — with a checklist |
 | [`DECISIONS.md`](./DECISIONS.md) | Every architecture decision and why, including reversals |
 | [`CHANGELOG.md`](./CHANGELOG.md) | Dated history of everything shipped |
@@ -84,6 +87,7 @@ AI SDK (Gateway/Groq)
 bun install
 cp .env.example .env       # fill in your keys — see docs/getting-started.md
 cd packages/web && bun run db:push
+bun run doctor --live       # tells you exactly what is missing or wrong before you place a call
 bun run start               # production server — required for live call audio
 ```
 

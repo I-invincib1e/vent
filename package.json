@@ -11,6 +11,7 @@
     "dev:mobile": "cd packages/mobile && bunx expo start",
     "start": "pm2 delete web-app 2>/dev/null || true; pm2 start ecosystem.config.cjs --update-env",
     "build": "turbo build",
+    "doctor": "cd packages/web && bun run doctor --",
     "build:web": "cd packages/web && bunx vite build",
     "lint": "oxlint . --deny-warnings --no-error-on-unmatched-pattern",
     "lint:fix": "oxlint . --fix --deny-warnings --no-error-on-unmatched-pattern",

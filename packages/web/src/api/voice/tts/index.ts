@@ -1,6 +1,7 @@
 import type { ConnectTts, TtsProvider } from "./types";
 import { connectElevenLabsTts } from "./elevenlabs";
 import { connectCartesiaTts } from "./cartesia";
+import { connectDeepgramTts } from "./deepgram";
 
 /**
  * TTS provider registry. Add a new provider by dropping a file in this
@@ -10,6 +11,7 @@ import { connectCartesiaTts } from "./cartesia";
 const providers: Record<TtsProvider, ConnectTts> = {
   elevenlabs: connectElevenLabsTts,
   cartesia: connectCartesiaTts,
+  deepgram: connectDeepgramTts,
 };
 
 /**
@@ -20,7 +22,7 @@ const providers: Record<TtsProvider, ConnectTts> = {
  */
 export function resolveTtsProvider(override?: TtsProvider): TtsProvider {
   const configured = (override ?? process.env.TTS_PROVIDER ?? "cartesia").toLowerCase();
-  if (configured === "elevenlabs" || configured === "cartesia") return configured;
+  if (configured === "elevenlabs" || configured === "cartesia" || configured === "deepgram") return configured;
   console.warn(`[tts] Unknown TTS provider "${configured}" — falling back to "cartesia"`);
   return "cartesia";
 }
