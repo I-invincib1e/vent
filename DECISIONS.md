@@ -1001,7 +1001,94 @@ alone in this round — those are internal-only workspace package names never pu
 users, and renaming them touches every cross-package import; not worth the blast radius for a cosmetic-only
 concern, unlike the public-facing identifiers and behavior fixed above.
 
+## ADR-030 — Voice AI readiness: playback-aware turn-taking, reply-latency metric, third TTS provider, `doctor`
+
+**Date:** 2026-12-25
+
+**Context:** The maintainer reported four problems: setup is hard, latency is slow, providers are limited, and
+conversations feel odd. Research into the industry (see `docs/research/voice-ai-transformation.md`) showed the
+field has settled on an ~800 ms reply budget, still favors cascaded STT -> LLM -> TTS pipelines for agents
+that call tools and need auditable transcripts, treats turn-taking as the main quality differentiator, and
+expects barge-in on telephony to be playback-aware. Reading `stream.ts` against that research found concrete
+defects behind the "odd conversations" complaint:
+
+1. `agentIsSpeaking` was cleared when TTS finished *generating*. TTS runs faster than real time and Twilio
+   buffers audio, so most of a long sentence was audible but un-interruptible. No `mark` events were used.
+2. Any non-empty transcript while the agent spoke cut it off, including "mm-hm" and "yeah".
+3. Only the `speech_final` Deepgram segment was used. A pause mid-sentence makes Deepgram emit the earlier
+   words as `is_final` without `speech_final`; those words were dropped.
+4. An interrupted reply was stored in history and in the transcript table in full. The model believed the
+   caller heard it, and the compliance audit trail (which checks the transcript for the spoken disclosure)
+   could report a disclosure as spoken when it was cut off.
+5. Turn state lived in handler-level variables. A late callback from an interrupted turn could call
+   `endTurn()` on the next turn's TTS connection.
+
+Latency was measured per component but never as end of caller speech to first agent audio. Endpointing was a
+hard-coded 300 ms. TTS had two vendors, STT one, and there was no way to check a configuration before a call.
+
+**Decision:**
+
+- **Turn-taking** (`turn-control.ts`, `stream.ts`): send a Twilio `mark` after every audio chunk and track
+  echoes in `PlaybackTracker`; the agent is "speaking" until Twilio has played its audio, with an
+  expected-duration expiry (mu-law 8 kHz = 8 bytes/ms, plus 1.5 s grace) so a lost mark cannot stick the
+  state. Ignore backchannel fillers while the agent is audible (every token must be a known filler; any other
+  word, including "no" and "wait", interrupts); `BARGE_IN_IGNORE_BACKCHANNEL=false` restores the old
+  behavior. Assemble `is_final` segments with `UtteranceAssembler`, released on `speech_final` or Deepgram's
+  `UtteranceEnd` (`utterance_end_ms=1000` added). Move per-turn state into a `Turn` object. Reconcile history
+  and the transcript row to the heard portion on interruption, using the played-chunk fraction to cut at a
+  word boundary. Write the agent transcript row when playback ends or is cut off, not at generation end.
+- **Latency**: log and aggregate end of caller utterance -> first audio to Twilio per reply; send p50/p95/max
+  in a new `call.latency` webhook at call end, together with the endpointing value so the caller-perceived
+  gap can be estimated. `STT_ENDPOINTING_MS` (50-2000, default 300) makes the main tuning knob a setting.
+- **Providers**: add `TTS_PROVIDER=deepgram` (Aura, mu-law 8 kHz over the "Speak" WebSocket, sentence-level
+  flushing via `SentenceChunker`). It reuses `DEEPGRAM_API_KEY`, which also removes one vendor account from
+  the shortest setup path.
+- **Setup**: extract pure `collectConfigProblems(env)`, shared by the boot check and a new `bun run doctor`
+  command; `--live` probes each active provider and `PUBLIC_APP_URL/api/health`. Provider-specific
+  requirements apply only to the selected providers. `DATABASE_URL`, https, non-localhost `PUBLIC_APP_URL`,
+  and E.164 phone format are now checked.
+
+**Alternatives considered:**
+
+- *Speech-to-speech models*: lower baseline latency, but give up tool control and the auditable transcript
+  that OpenVent's position depends on. Deferred as an optional per-number mode.
+- *Semantic turn detection (LiveKit, Pipecat Smart Turn, Deepgram's turn-detecting STT)*: addresses the root
+  endpointing trade-off but needs a model or vendor product and live tuning. Deferred.
+- *Preemptive generation* (start the LLM on a likely-final transcript): the largest remaining latency saving,
+  but risks wasted calls and double replies. Deferred until the new latency metric gives a baseline.
+- *Per-word playback alignment* for exact "what was heard": Twilio reports chunks, not words, and TTS word
+  timestamps are not uniformly available across providers. Proportional truncation chosen as a documented
+  approximation.
+- *Generic OpenAI-compatible LLM provider* (Cerebras, Fireworks, Together, Ollama, vLLM): the cheapest way to
+  widen LLM choice. **Not built in this round**: it needs `@ai-sdk/openai-compatible`, and the development
+  sandbox could not reach the npm registry, so the lockfile could not be regenerated (CI uses
+  `--frozen-lockfile`). Specified as the first follow-up: register `LLM_PROVIDER=openai-compatible` reading
+  `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`.
+
+**Consequences:**
+
+- Positive: callers can interrupt during the whole audible reply, listening noises no longer derail the
+  agent, long sentences with pauses are understood in full, history matches what was heard, transcript rows
+  (and the audit trail) record what was actually spoken, and a missing or wrong config is named before the
+  first call.
+- Cost: one `mark` message per audio chunk roughly doubles outbound Twilio messages (small JSON, no audio).
+  Truncation is approximate. The filler list is English-only. A reply is now logged to the transcript table
+  slightly later (when playback ends) rather than when generation ends, so a crash mid-playback loses that
+  line unless the call-end handler runs.
+- Verification: new unit tests cover `turn-control`, Deepgram params, the Aura protocol against a fake
+  socket, the sentence chunker, config checks, and live-probe result mapping. `tests/stream.scenarios.test.ts`
+  drives the real `stream.ts` with scripted fakes. They live in their own `bun test` process because
+  `mock.module` is process-wide. In the sandbox, `src/api/` ran 98 pass / 5 fail, where the 5 failures are the
+  same pre-existing files that cannot load without installed dependencies (baseline was 41 pass / 5 fail),
+  and `tests/` ran 10/10.
+- **Not verified**: no live call was placed. `TTS_PROVIDER=deepgram` follows the documented protocol but has
+  never run against the service; `doctor --live` endpoints have never been called; the effect on real
+  latency is unmeasured. Place one real call and read the `reply latency` log lines before relying on any of
+  these.
+- Follow-ups recorded in `ROADMAP.md`: OpenAI-compatible LLM provider, STT registry, semantic turn detection,
+  preemptive generation, local mock mode.
+
 ---
 
-*Next entry number: ADR-030. Add new entries above this line, keeping numbering sequential and dates
+*Next entry number: ADR-031. Add new entries above this line, keeping numbering sequential and dates
 accurate to when the decision was actually made.*

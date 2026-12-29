@@ -13,6 +13,7 @@
  * so switching backends is a config change, not a code change anywhere that
  * calls this module.
  */
+import type { TtsProvider } from "./tts/types";
 export type CallSession = {
   callSid: string;
   direction: "inbound" | "outbound";
@@ -21,7 +22,7 @@ export type CallSession = {
   webhookUrl?: string;
   createdAt: number;
   /** Per-call overrides — let a single call use a different provider than the global default. */
-  ttsProvider?: "elevenlabs" | "cartesia";
+  ttsProvider?: TtsProvider;
   llmProvider?: "gateway" | "groq";
   maxDurationSeconds?: number;
   /** Set when this call was placed by the workflow scheduler (a retry) — lets the

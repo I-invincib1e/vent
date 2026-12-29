@@ -13,7 +13,7 @@ export type TtsConnection = {
   close(): void;
 };
 
-export type TtsProvider = "elevenlabs" | "cartesia";
+export type TtsProvider = "elevenlabs" | "cartesia" | "deepgram";
 
 export type ConnectTts = (
   onAudioChunk: (base64Audio: string) => void,

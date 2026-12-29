@@ -3,6 +3,38 @@
 All notable changes to OpenVent are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/) — dated entries, newest first.
 
+## [Unreleased] — 2026-12-25 (voice AI readiness: turn-taking, latency metric, Deepgram TTS, doctor)
+
+### Added
+- `TTS_PROVIDER=deepgram` — Deepgram Aura streaming TTS (mu-law 8 kHz), reusing `DEEPGRAM_API_KEY`. Written
+  against the documented protocol and tested against a fake socket only; not yet run against the live service.
+- `bun run doctor [--live]` — validates `.env` for the providers actually selected and, with `--live`, tests
+  each key and that `PUBLIC_APP_URL/api/health` is reachable. Exits 1 when calls would fail.
+- `call.latency` webhook event — per-call reply latency (count, p50, p95, max, endpointing ms), measured from
+  the end of the caller's utterance to the first agent audio sent to Twilio.
+- `STT_ENDPOINTING_MS` and `BARGE_IN_IGNORE_BACKCHANNEL` settings.
+- Research and methodology: `docs/research/voice-ai-transformation.md`, running log: `docs/journey-log.md`.
+- ADR-030.
+
+### Changed
+- Barge-in is playback-aware: Twilio `mark` events track what the caller has actually heard, so the agent
+  can be interrupted while buffered audio is still playing (previously only while TTS was generating).
+- Listening noises ("mm-hm", "yeah", "okay") said over the agent no longer interrupt it or start a new turn.
+- Caller speech is assembled from every `is_final` Deepgram segment (plus `UtteranceEnd`) instead of only the
+  `speech_final` segment, so words before a mid-sentence pause are no longer dropped.
+- On interruption, history and the agent transcript row keep only the heard portion of the reply (word-
+  boundary heuristic). Agent transcript rows are written when playback ends.
+- Per-turn state replaces shared handler variables, so a late callback from an interrupted turn cannot end the
+  next turn's TTS.
+- Boot-time config check now also validates `DATABASE_URL`, https/non-localhost `PUBLIC_APP_URL`, and E.164
+  `TWILIO_PHONE_NUMBER`; shared with `doctor` via `config-problems.ts`.
+- `bun run test` in `packages/web` now also runs `tests/` (scenario tests with module stubs) as a separate
+  process.
+
+### Known gaps
+- No live call was placed for this change. Latency impact is unmeasured.
+- Generic OpenAI-compatible LLM provider not built (needs a new dependency); see ADR-030.
+
 ## [Unreleased] — 2026-07-06 (compliance audit-trail export)
 
 ### Added

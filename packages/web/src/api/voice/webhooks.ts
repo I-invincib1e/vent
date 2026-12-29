@@ -11,6 +11,7 @@ export type VoiceWebhookEvent =
   | "call.started"
   | "call.transcript"
   | "call.tool_call"
+  | "call.latency"
   | "call.completed"
   | "call.recording_ready";
 

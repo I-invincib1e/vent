@@ -9,6 +9,7 @@ describe("resolveTtsProvider", () => {
   it("respects an explicit override", () => {
     expect(resolveTtsProvider("elevenlabs")).toBe("elevenlabs");
     expect(resolveTtsProvider("cartesia")).toBe("cartesia");
+    expect(resolveTtsProvider("deepgram")).toBe("deepgram");
   });
 
   it("falls back to cartesia for an unknown override value", () => {

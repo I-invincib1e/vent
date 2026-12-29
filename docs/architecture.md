@@ -42,13 +42,21 @@ Deepgram Live STT  (nova-3, mulaw/8kHz, interim + final results, buffered throug
 LLM Agent (AI Gateway or Groq — see llm/, streamed, tool-calling, latency telemetry)
         |  streamed text tokens
         v
-TTS  (ElevenLabs or Cartesia — see tts/, output_format=mulaw/8000 — no re-encoding)
+TTS  (Cartesia, ElevenLabs or Deepgram Aura — see tts/, mulaw/8000 — no re-encoding)
         |  streamed audio chunks
         v
 Twilio Media Stream  ->  caller hears the agent
 
-Barge-in: if Deepgram detects new speech while the agent is talking, we send
-Twilio a "clear" event and abort the in-flight LLM/TTS immediately.
+Barge-in: the agent counts as "speaking" until Twilio has PLAYED its audio (we send a `mark` after every
+chunk and Twilio echoes it when that chunk finishes), not just until TTS finished generating. If the caller
+says something that is not just a listening noise ("mm-hm", "yeah"), we send Twilio `clear`, abort the
+in-flight LLM/TTS, and trim the stored reply to the part the caller heard (turn-control.ts, ADR-030).
+
+Caller speech is assembled from every Deepgram `is_final` segment and released on `speech_final` (or
+`UtteranceEnd`), so a pause mid-sentence does not drop the first half.
+
+Latency: per reply we log "caller stopped talking -> first agent audio sent to Twilio" and send
+p50/p95/max in a `call.latency` webhook. Add the `STT_ENDPOINTING_MS` wait to estimate what the caller hears.
 
 On call end: disposition (if captured) + Twilio status feed the workflow engine
 (workflows/), which can automatically schedule a retry, add the number to the
@@ -72,7 +80,9 @@ packages/
 │       │       ├── stream.ts       # per-call WebSocket state machine (the pipeline above)
 │       │       ├── agent.ts        # LLM turn runner + persona + known-facts prompt injection
 │       │       ├── deepgram.ts     # STT connection
-│       │       ├── tts/            # TTS provider abstraction (ElevenLabs, Cartesia)
+│       │       ├── turn-control.ts # backchannel filter, playback tracking, utterance assembly
+│       │       ├── doctor.ts       # `bun run doctor` setup check (config-problems.ts, doctor-checks.ts)
+│       │       ├── tts/            # TTS provider abstraction (Cartesia, ElevenLabs, Deepgram)
 │       │       ├── llm/            # LLM provider abstraction (AI Gateway, Groq)
 │       │       ├── tools/          # agent tool-calling (captureField, crmSync, etc.)
 │       │       ├── workflows/      # outcome-based automation + scheduler

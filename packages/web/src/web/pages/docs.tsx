@@ -246,6 +246,7 @@ WEBHOOK_URL=                 # Optional default webhook target for n8n/Zapier/Ma
                 ["call.started", "Fired the moment a call connects (inbound webhook hit, or outbound call answered)."],
                 ["call.transcript", "Fired for every finalized transcript turn — both caller and agent lines, as they happen."],
                 ["call.tool_call", "Fired whenever the agent invokes a tool mid-call (e.g. lookupInfo, bookAppointment)."],
+                ["call.latency", "Fired once when the call ends: count, p50, p95 and max of reply latency in ms (caller stops talking to first agent audio sent), plus the STT endpointing wait to add on top."],
                 ["call.completed", "Fired when Twilio reports the call status as completed."],
                 ["call.recording_ready", "Fired once Twilio's recording webhook delivers the final recording URL."],
               ].map(([name, desc]) => (
